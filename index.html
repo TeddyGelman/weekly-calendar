@@ -970,9 +970,27 @@ body.marquee-active{user-select:none!important;cursor:crosshair!important}
 .bulk-task-bar button{border:1px solid var(--border);background:var(--surface2);color:var(--text);border-radius:7px;padding:7px 9px;font-size:9px;cursor:pointer}
 .bulk-task-bar button:hover{border-color:var(--blue)}
 @media(max-width:700px){.bulk-task-bar{left:10px;right:10px;transform:none;bottom:10px}.bulk-task-bar button{padding:8px}.bulk-task-count{position:sticky;left:0;background:var(--surface)}}
+
+/* v64 polished Add Task modal */
+#addModal .modal{max-width:520px;padding:26px 28px 24px}
+#addModal h2{font-size:20px;margin-bottom:20px}
+#addModal .form-group{margin-bottom:15px}
+#addModal .form-group label{font-size:10px;letter-spacing:.65px;margin-bottom:7px}
+#addModal #taskName{width:100%;min-height:84px;max-height:220px;box-sizing:border-box;resize:none;overflow-y:hidden;padding:12px 13px;border:1px solid var(--border);border-radius:9px;background:var(--bg);color:var(--text);font:inherit;font-size:13px;line-height:1.45;outline:none;transition:border-color .12s,box-shadow .12s}
+#addModal #taskName::placeholder{color:var(--text2);opacity:.72}
+#addModal #taskName:focus{border-color:var(--blue);box-shadow:0 0 0 2px rgba(96,165,250,.10)}
+#addModal .task-paste-hint{font-size:10px;color:var(--text2);margin-top:6px}
+#addModal .form-row{gap:10px}
+#addModal .form-group input,#addModal .form-group select{padding:10px 12px;border-radius:9px}
+#addModal .priority-row{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--border);border-radius:9px;background:var(--bg)}
+#addModal .priority-row label{display:flex;align-items:center;gap:8px;margin:0;text-transform:none;letter-spacing:0;font-size:12px;color:var(--text);cursor:pointer}
+#addModal .priority-row input{margin:0!important}
+#addModal .priority-help{font-size:9px;color:var(--text2);margin-left:auto}
+#addModal .modal-actions{margin-top:20px}
+@media(max-width:700px){#addModal .modal{padding:20px;max-width:calc(100vw - 20px)}#addModal .form-row{flex-direction:column;gap:0}#addModal .priority-help{display:none}}
 </style>
 </head>
-<body><div style="position:fixed;right:6px;bottom:6px;z-index:99999;font:10px sans-serif;opacity:.55">v63-multiline-task-paste</div>
+<body><div style="position:fixed;right:6px;bottom:6px;z-index:99999;font:10px sans-serif;opacity:.55">v64-polished-add-task</div>
 <div id="authGate">
   <div class="auth-card">
     <h2>Weekly Calendar</h2>
@@ -1051,7 +1069,8 @@ body.marquee-active{user-select:none!important;cursor:crosshair!important}
     <h2 id="modalTitle">Add Task</h2>
     <div class="form-group">
       <label>Task Name</label>
-      <textarea id="taskName" rows="3" placeholder="One task per line — paste a list to add several tasks at once"></textarea>
+      <textarea id="taskName" rows="3" placeholder="Type a task, or paste multiple tasks on separate lines…"></textarea>
+      <div class="task-paste-hint">Each non-empty line becomes a separate task.</div>
     </div>
     <div class="form-row">
       <div class="form-group">
@@ -1066,14 +1085,9 @@ body.marquee-active{user-select:none!important;cursor:crosshair!important}
         <input type="date" id="taskDate" />
       </div>
     </div>
-    <div class="form-group">
-      <label><input type="checkbox" id="taskPriority" style="width:auto;margin-right:6px"> Priority ⭐</label>
-      <div class="order-hint">Priority tasks are subtly starred and sort to the top of their section.</div>
-    </div>
-    <div class="form-group">
-      <label>Order Position</label>
-      <input type="number" id="taskOrder" min="1" placeholder="e.g. 3" />
-      <div class="order-hint" id="orderHint">Leave blank to add at the end. Inserting at an existing position shifts others down.</div>
+    <div class="form-group priority-row">
+      <label><input type="checkbox" id="taskPriority" style="width:auto"> <span>Priority ⭐</span></label>
+      <span class="priority-help">Starred + sorted to top</span>
     </div>
     <div class="modal-actions">
       <button class="btn" id="cancelModal">Cancel</button>
@@ -2422,10 +2436,8 @@ function openAddModal(dateStr) {
   document.getElementById('taskName').value = '';
   document.getElementById('taskType').value = prefillDate ? 'one-off' : 'recurring';
   document.getElementById('taskDate').value = prefillDate || fmtDate(new Date());
-  document.getElementById('taskOrder').value = '';
   document.getElementById('taskPriority').checked = false;
   updateModalType();
-  updateOrderHint();
   document.getElementById('modalTitle').textContent = 'Add Task';
   modal.style.display = 'flex';
   setTimeout(() => document.getElementById('taskName').focus(), 50);
@@ -2436,23 +2448,9 @@ function updateModalType() {
   document.getElementById('taskDateGroup').style.display = type === 'one-off' ? '' : 'none';
 }
 
-function updateOrderHint() {
-  const val = parseInt(document.getElementById('taskOrder').value);
-  const hint = document.getElementById('orderHint');
-  if (!val || isNaN(val)) {
-    hint.textContent = 'Leave blank to add at the end.';
-  } else {
-    const existing = tasks.find(t => t.order === val && t.type === 'recurring');
-    if (existing) {
-      hint.textContent = `Position ${val} is taken by "${existing.name}". All tasks from #${val} onward will shift down.`;
-    } else {
-      hint.textContent = `Will be inserted at position ${val}.`;
-    }
-  }
-}
 
 document.getElementById('taskType').addEventListener('change', updateModalType);
-document.getElementById('taskOrder').addEventListener('input', updateOrderHint);
+document.getElementById('taskName').addEventListener('input',e=>{e.target.style.height='auto';e.target.style.height=Math.min(220,Math.max(84,e.target.scrollHeight))+'px';e.target.style.overflowY=e.target.scrollHeight>220?'auto':'hidden'});
 document.getElementById('addTaskBtn').addEventListener('click', () => openAddModal(null));
 document.getElementById('cancelModal').addEventListener('click', () => {
   document.getElementById('addModal').style.display = 'none';
@@ -2467,26 +2465,20 @@ document.getElementById('saveTask').addEventListener('click', () => {
   const type=document.getElementById('taskType').value;
   const date=type==='one-off'?document.getElementById('taskDate').value:null;
   if(type==='one-off'&&!date){alert('Please select a date for the one-off task.');return;}
-  const rawOrder=parseInt(document.getElementById('taskOrder').value);
-  const requestedPosition=(!isNaN(rawOrder)&&rawOrder>=1)?rawOrder:null;
   const priority=document.getElementById('taskPriority').checked;
   names.forEach((name,index)=>{
     let order;
     if(type==='one-off'){
-      const visible=tasks.filter(t=>t.type==='recurring'||(t.type==='one-off'&&t.date===date)).sort((a,b)=>a.order-b.order||a.name.localeCompare(b.name));
-      const desired=requestedPosition!==null?Math.min(requestedPosition+index,visible.length+1):visible.length+1;
-      const before=visible[desired-2],after=visible[desired-1];
-      if(!before&&after)order=after.order-0.5;else if(before&&after)order=(before.order+after.order)/2;else if(before)order=before.order+0.5;else order=1;
+      const visible=tasks.filter(t=>t.type==='recurring'||(t.type==='one-off'&&t.date===date));
+      order=(visible.length?Math.max(...visible.map(t=>Number(t.order)||0)):0)+1;
     }else{
-      const recurring=tasks.filter(t=>t.type==='recurring').sort((a,b)=>a.order-b.order);
-      const desired=requestedPosition!==null?Math.min(requestedPosition+index,recurring.length+1):recurring.length+1;
-      recurring.forEach(t=>{if(t.order>=desired)t.order+=1});order=desired;
+      const recurring=tasks.filter(t=>t.type==='recurring');
+      order=(recurring.length?Math.max(...recurring.map(t=>Number(t.order)||0)):0)+1;
     }
     const newTask={id:uid(),name,order,type,date,priority};tasks.push(newTask);taskTypeLedger[newTask.id]=newTask.type;
     taskCreatedLedger[newTask.id]=newTask.type==='one-off'&&newTask.date?newTask.date:fmtDate(new Date());
-    if(type==='recurring'&&requestedPosition!==null){Object.keys(dayOrders).forEach(dateStr=>{const seq=Array.isArray(dayOrders[dateStr])?dayOrders[dateStr]:[];const visibleIds=seq.filter(id=>{const t=tasks.find(x=>x.id===id);return t&&(t.type==='recurring'||(t.type==='one-off'&&t.date===dateStr))});const withoutNew=visibleIds.filter(id=>id!==newTask.id);const insertAt=Math.max(0,Math.min(requestedPosition-1+index,withoutNew.length));withoutNew.splice(insertAt,0,newTask.id);dayOrders[dateStr]=withoutNew})}
   });
-  saveTaskTypeLedger(taskTypeLedger);saveTaskCreatedLedger(taskCreatedLedger);if(type==='recurring'&&requestedPosition!==null)saveDayOrders(dayOrders);
+  saveTaskTypeLedger(taskTypeLedger);saveTaskCreatedLedger(taskCreatedLedger);
   tasks.sort((a,b)=>a.order-b.order||a.name.localeCompare(b.name));saveTasks(tasks);document.getElementById('addModal').style.display='none';render();
 });
 
