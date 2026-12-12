@@ -972,7 +972,7 @@ body.marquee-active{user-select:none!important;cursor:crosshair!important}
 @media(max-width:700px){.bulk-task-bar{left:10px;right:10px;transform:none;bottom:10px}.bulk-task-bar button{padding:8px}.bulk-task-count{position:sticky;left:0;background:var(--surface)}}
 </style>
 </head>
-<body><div style="position:fixed;right:6px;bottom:6px;z-index:99999;font:10px sans-serif;opacity:.55">v62-drag-box-multiselect</div>
+<body><div style="position:fixed;right:6px;bottom:6px;z-index:99999;font:10px sans-serif;opacity:.55">v63-multiline-task-paste</div>
 <div id="authGate">
   <div class="auth-card">
     <h2>Weekly Calendar</h2>
@@ -1051,7 +1051,7 @@ body.marquee-active{user-select:none!important;cursor:crosshair!important}
     <h2 id="modalTitle">Add Task</h2>
     <div class="form-group">
       <label>Task Name</label>
-      <input type="text" id="taskName" placeholder="e.g. Breakfast, School Reading…" />
+      <textarea id="taskName" rows="3" placeholder="One task per line — paste a list to add several tasks at once"></textarea>
     </div>
     <div class="form-row">
       <div class="form-group">
@@ -1238,7 +1238,7 @@ const SUPABASE_URL = 'https://yfvvulyoqfqajcgmnbps.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_lLkXO8vRNDzabKb6-Ra7FQ_LcpHonj1';
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 let cloudUser = null, cloudReady = false, syncTimer = null, syncing = false;
-function snapshotState(){return {tasks,statuses,notes,checklistTemplates,checklistChecks,longTasks,ratings,dueDates,backlogSections,dayOrders,taskTypeLedger,taskCreatedLedger,taskArchive,version:13}}
+function snapshotState(){return {tasks,statuses,notes,checklistTemplates,checklistChecks,longTasks,ratings,dueDates,backlogSections,dayOrders,taskTypeLedger,taskCreatedLedger,taskArchive,version:14}}
 function applyCloudState(d){
   if(!d || typeof d !== 'object') return;
   if(Array.isArray(d.tasks)) tasks=d.tasks;
@@ -2462,73 +2462,32 @@ document.getElementById('addModal').addEventListener('click', (e) => {
 });
 
 document.getElementById('saveTask').addEventListener('click', () => {
-  const name = document.getElementById('taskName').value.trim();
-  if (!name) { alert('Please enter a task name.'); return; }
-  const type = document.getElementById('taskType').value;
-  const date = type === 'one-off' ? document.getElementById('taskDate').value : null;
-  if (type === 'one-off' && !date) { alert('Please select a date for the one-off task.'); return; }
-
-  let order = parseInt(document.getElementById('taskOrder').value);
-  const requestedPosition = (!isNaN(order) && order >= 1) ? order : null;
-
-  if (type === 'one-off') {
-    // Position is relative to the tasks actually visible on this date.
-    const visible = tasks
-      .filter(t => t.type === 'recurring' || (t.type === 'one-off' && t.date === date))
-      .sort((a,b) => a.order - b.order || a.name.localeCompare(b.name));
-
-    if (isNaN(order) || order < 1) order = visible.length + 1;
-    order = Math.min(order, visible.length + 1);
-
-    // Find the surrounding visible tasks and assign an order between them.
-    // Fractional internal values are fine; the UI still displays #1, #2, #3...
-    const before = visible[order - 2];
-    const after = visible[order - 1];
-    if (!before && after) order = after.order - 0.5;
-    else if (before && after) order = (before.order + after.order) / 2;
-    else if (before) order = before.order + 0.5;
-    else order = 1;
-  } else {
-    // Recurring-task positions are relative to the recurring sequence.
-    const recurring = tasks.filter(t => t.type === 'recurring').sort((a,b) => a.order-b.order);
-    if (isNaN(order) || order < 1) order = recurring.length + 1;
-    order = Math.min(order, recurring.length + 1);
-
-    recurring.forEach(t => {
-      if (t.order >= order) t.order += 1;
-    });
-  }
-
-  const newTask = { id: uid(), name, order, type, date, priority:document.getElementById('taskPriority').checked };
-  tasks.push(newTask);
-  taskTypeLedger[newTask.id]=newTask.type;
-  saveTaskTypeLedger(taskTypeLedger);
-  taskCreatedLedger[newTask.id]=newTask.type==='one-off'&&newTask.date?newTask.date:fmtDate(new Date());
-  saveTaskCreatedLedger(taskCreatedLedger);
-  tasks.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
-
-  // Existing per-date drag/manual overrides otherwise cause a newly added recurring
-  // task to be appended at the end. Insert it into each saved date order at the
-  // position the user explicitly requested.
-  if(type === 'recurring' && requestedPosition !== null){
-    Object.keys(dayOrders).forEach(dateStr=>{
-      const seq=Array.isArray(dayOrders[dateStr]) ? dayOrders[dateStr] : [];
-      const visibleIds=seq.filter(id=>{
-        const t=tasks.find(x=>x.id===id);
-        return t && (t.type==='recurring' || (t.type==='one-off' && t.date===dateStr));
-      });
-      const withoutNew=visibleIds.filter(id=>id!==newTask.id);
-      const insertAt=Math.max(0,Math.min(requestedPosition-1,withoutNew.length));
-      withoutNew.splice(insertAt,0,newTask.id);
-      dayOrders[dateStr]=withoutNew;
-    });
-    saveDayOrders(dayOrders);
-  }
-
-  saveTasks(tasks);
-
-  document.getElementById('addModal').style.display = 'none';
-  render();
+  const names=document.getElementById('taskName').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  if(!names.length){alert('Please enter at least one task name.');return;}
+  const type=document.getElementById('taskType').value;
+  const date=type==='one-off'?document.getElementById('taskDate').value:null;
+  if(type==='one-off'&&!date){alert('Please select a date for the one-off task.');return;}
+  const rawOrder=parseInt(document.getElementById('taskOrder').value);
+  const requestedPosition=(!isNaN(rawOrder)&&rawOrder>=1)?rawOrder:null;
+  const priority=document.getElementById('taskPriority').checked;
+  names.forEach((name,index)=>{
+    let order;
+    if(type==='one-off'){
+      const visible=tasks.filter(t=>t.type==='recurring'||(t.type==='one-off'&&t.date===date)).sort((a,b)=>a.order-b.order||a.name.localeCompare(b.name));
+      const desired=requestedPosition!==null?Math.min(requestedPosition+index,visible.length+1):visible.length+1;
+      const before=visible[desired-2],after=visible[desired-1];
+      if(!before&&after)order=after.order-0.5;else if(before&&after)order=(before.order+after.order)/2;else if(before)order=before.order+0.5;else order=1;
+    }else{
+      const recurring=tasks.filter(t=>t.type==='recurring').sort((a,b)=>a.order-b.order);
+      const desired=requestedPosition!==null?Math.min(requestedPosition+index,recurring.length+1):recurring.length+1;
+      recurring.forEach(t=>{if(t.order>=desired)t.order+=1});order=desired;
+    }
+    const newTask={id:uid(),name,order,type,date,priority};tasks.push(newTask);taskTypeLedger[newTask.id]=newTask.type;
+    taskCreatedLedger[newTask.id]=newTask.type==='one-off'&&newTask.date?newTask.date:fmtDate(new Date());
+    if(type==='recurring'&&requestedPosition!==null){Object.keys(dayOrders).forEach(dateStr=>{const seq=Array.isArray(dayOrders[dateStr])?dayOrders[dateStr]:[];const visibleIds=seq.filter(id=>{const t=tasks.find(x=>x.id===id);return t&&(t.type==='recurring'||(t.type==='one-off'&&t.date===dateStr))});const withoutNew=visibleIds.filter(id=>id!==newTask.id);const insertAt=Math.max(0,Math.min(requestedPosition-1+index,withoutNew.length));withoutNew.splice(insertAt,0,newTask.id);dayOrders[dateStr]=withoutNew})}
+  });
+  saveTaskTypeLedger(taskTypeLedger);saveTaskCreatedLedger(taskCreatedLedger);if(type==='recurring'&&requestedPosition!==null)saveDayOrders(dayOrders);
+  tasks.sort((a,b)=>a.order-b.order||a.name.localeCompare(b.name));saveTasks(tasks);document.getElementById('addModal').style.display='none';render();
 });
 
 // ── VIEW TOGGLE ───────────────────────────────────────────────────
